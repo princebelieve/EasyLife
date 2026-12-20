@@ -218,7 +218,7 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
       type: dispatchType,
       title: "EASYLIFE Grand Opening & Birthday Celebration",
       body: "Join us for Grand Opening Week: EASYLIFE WELLNESS HUB opened on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. Share your experience.",
-      link: "/testimonials#share-review",
+      link: "/share-review",
       data: { campaign: campaignKey, emailSent: suppressedEmails.has(user.email.toLowerCase()) },
       senderId: req.user._id,
       senderName: req.user.name,
@@ -232,7 +232,7 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
     const pushResult = isRetry ? null : await sendPushToUsers(users.map((user) => user._id), {
       title: "EASYLIFE Grand Opening Week",
       body: "Grand Opening Week celebrates EASYLIFE’s opening on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. Share your experience.",
-      link: "/testimonials#share-review",
+      link: "/share-review",
       data: { campaign: "grand-opening-week-2026" },
     }).catch((error) => { console.error("Grand opening push failed:", error.message); return null; });
 

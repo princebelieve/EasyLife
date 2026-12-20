@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, MapPin, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, MapPin, X } from "lucide-react";
 
 const START = new Date("2026-12-20T00:00:00+01:00").getTime();
 const END = new Date("2026-12-28T00:00:00+01:00").getTime();
 const CARD = "/grand-opening-birthday-card.jpg";
+const moments = [
+  { src: CARD, alt: "Grand Opening and Birthday Celebration invitation for EASYLIFE WELLNESS HUB", label: "The invitation" },
+  { src: "/grand-opening-preparation-1.jpg", alt: "Dr. Comfort Chinaza Nwaka at the EASYLIFE venue during preparations", label: "At the EASYLIFE venue" },
+  { src: "/grand-opening-dr-nwaka-birthday.jpg", alt: "Birthday portrait of Dr. Comfort Chinaza Nwaka", label: "Birthday portrait" },
+  { src: "/grand-opening-preparation-2.jpg", alt: "Dr. Comfort Chinaza Nwaka getting ready at the EASYLIFE venue", label: "Getting ready" },
+  { src: "/grand-opening-preparation-3.jpg", alt: "Dr. Comfort Chinaza Nwaka at the EASYLIFE venue before the grand opening", label: "Before the opening" },
+  { src: "/grand-opening-preparation-4.jpg", alt: "Birthday preparation portrait of Dr. Comfort Chinaza Nwaka at the hub", label: "At the hub" },
+];
 
 function celebrationIsActive() {
   const now = Date.now();
@@ -14,6 +22,7 @@ function celebrationIsActive() {
 export default function GrandOpeningCelebration() {
   const [active, setActive] = useState(celebrationIsActive);
   const [expanded, setExpanded] = useState(false);
+  const [momentIndex, setMomentIndex] = useState(0);
   const [dismissed, setDismissed] = useState(() => sessionStorage.getItem("grandOpeningDismissed") === "true");
 
   useEffect(() => {
@@ -55,8 +64,8 @@ export default function GrandOpeningCelebration() {
     {expanded && <div className="grand-opening-lightbox" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setExpanded(false); }}>
       <section className="grand-opening-dialog" role="dialog" aria-modal="true" aria-labelledby="grand-opening-title">
         <button className="grand-opening-dialog-close" type="button" aria-label="Close celebration card" onClick={() => setExpanded(false)}><X size={20} /></button>
-        <img className="grand-opening-dialog-card" src={CARD} alt="Grand Opening and Birthday Celebration invitation" />
-        <div className="grand-opening-dialog-copy"><span>DECEMBER 20, 2026 · BENIN CITY</span><h2 id="grand-opening-title">A new chapter begins.</h2><p>We celebrated the opening of EASYLIFE WELLNESS HUB on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. The milestone reflects the vision and leadership she has brought to EASYLIFE. Thank you for celebrating with us.</p><p className="grand-opening-address"><MapPin size={17} /> No. 97 Akpakpava Road, Benin City</p><Link to="/testimonials#share-review" onClick={() => setExpanded(false)}>Share your EASYLIFE experience <ArrowUpRight size={16} /></Link></div>
+        <div className="grand-opening-gallery"><img className="grand-opening-dialog-card" src={moments[momentIndex].src} alt={moments[momentIndex].alt} /><div className="grand-opening-gallery-controls"><button type="button" aria-label="Previous celebration photo" onClick={() => setMomentIndex((current) => (current - 1 + moments.length) % moments.length)}><ArrowLeft size={17} /></button><span>{moments[momentIndex].label} · {momentIndex + 1} of {moments.length}</span><button type="button" aria-label="Next celebration photo" onClick={() => setMomentIndex((current) => (current + 1) % moments.length)}><ArrowRight size={17} /></button></div></div>
+        <div className="grand-opening-dialog-copy"><span>DECEMBER 20, 2026 · BENIN CITY</span><h2 id="grand-opening-title">A new chapter begins.</h2><p>We celebrate the opening of EASYLIFE WELLNESS HUB on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. The milestone reflects the vision and leadership she has brought to EASYLIFE. Thank you for celebrating with us.</p><p className="grand-opening-address"><MapPin size={17} /> No. 97 Akpakpava Road, Benin City</p><Link to="/grand-opening-week" onClick={() => setExpanded(false)}>See the celebration moments <ArrowRight size={16} /></Link><Link to="/share-review" onClick={() => setExpanded(false)}>Share your EASYLIFE experience <ArrowRight size={16} /></Link></div>
       </section>
     </div>}
   </>;
