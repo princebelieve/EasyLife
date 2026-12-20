@@ -147,7 +147,9 @@ export default function AdminNotifications() {
       setGuestConsentConfirmed(false);
     } catch (error) {
       setMessageType("error");
-      setMessage(error.message || "Unable to send the Grand Opening Week broadcast.");
+      setMessage(error.status === 404
+        ? "The live API server does not have the Grand Opening broadcast route yet. This request did not reach Gmail and no messages were sent. Deploy the updated API, then try again."
+        : error.message || "Unable to send the Grand Opening Week broadcast.");
     } finally {
       setCelebrationSending(false);
     }
@@ -157,27 +159,31 @@ export default function AdminNotifications() {
     <div className="admin-notifications-page">
       <header className="page-header">
         <div>
-          <h1>Send Notification</h1>
-          <p>Create and send notifications to users</p>
+          <h1>Campaigns &amp; notifications</h1>
+          <p>Send the EASYLIFE celebration or manage other announcements.</p>
         </div>
       </header>
 
-      {isAdmin && <section className="admin-notification-form-container" aria-labelledby="grand-opening-broadcast-heading">
-        <h2 id="grand-opening-broadcast-heading">Grand Opening Week celebration</h2>
-        <p>Send the CEO’s celebration email and in-app notification to active registered users. Add opted-in guests below to include people without EASYLIFE accounts.</p>
-        <div className="form-group">
-          <label htmlFor="guest-celebration-emails">Guest email addresses</label>
-          <textarea id="guest-celebration-emails" rows={5} value={guestRecipientsText} onChange={(event) => setGuestRecipientsText(event.target.value)} placeholder={"Paste one address per line, or use Name <email@example.com>\nA CSV with email and optional name columns also works."} />
-          <small>Up to 100 entries per send. Duplicate addresses, registered accounts, and opted-out addresses are skipped.</small>
-          <label className="guest-csv-upload">Upload CSV<input type="file" accept=".csv,text/csv" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; setGuestRecipientsText(await file.text()); event.target.value = ""; }} /></label>
+      {isAdmin && <section className="grand-opening-broadcast-panel" aria-labelledby="grand-opening-broadcast-heading">
+        <div className="grand-opening-broadcast-art"><img src="/grand-opening-birthday-card.jpg" alt="Grand Opening and Birthday Celebration invitation" /></div>
+        <div className="grand-opening-broadcast-content">
+          <span className="grand-opening-broadcast-kicker">ONE WEEK CELEBRATION</span>
+          <h2 id="grand-opening-broadcast-heading">Grand Opening &amp; Birthday</h2>
+          <p className="grand-opening-broadcast-description">Send the CEO’s personal message to active EASYLIFE accounts. Add opted-in guests to reach people outside the app.</p>
+          <label className="grand-opening-broadcast-label" htmlFor="guest-celebration-emails">Guest email addresses <span>Optional</span></label>
+          <textarea className="grand-opening-broadcast-textarea" id="guest-celebration-emails" rows={5} value={guestRecipientsText} onChange={(event) => setGuestRecipientsText(event.target.value)} placeholder={"One email per line\nOptional: Name <email@example.com>\nOr upload a CSV with email and name columns"} />
+          <div className="grand-opening-broadcast-hint">Up to 100 guests per send. Duplicates, registered accounts, and opted-out addresses are skipped.</div>
+          <label className="guest-csv-upload">Choose a guest CSV<input type="file" accept=".csv,text/csv" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; setGuestRecipientsText(await file.text()); event.target.value = ""; }} /></label>
+          {guestRecipientsText.trim() && <label className="guest-consent-confirm"><input type="checkbox" checked={guestConsentConfirmed} onChange={(event) => setGuestConsentConfirmed(event.target.checked)} /> I confirm these guest recipients agreed to receive EASYLIFE email invitations.</label>}
+          <button type="button" className="easy-btn easy-btn-primary grand-opening-broadcast-send" disabled={celebrationSending || Boolean(guestRecipientsText.trim() && !guestConsentConfirmed)} onClick={handleCelebrationBroadcast}>
+            {celebrationSending ? "Sending celebration…" : "Send celebration"}
+          </button>
+          {message && <div className={`grand-opening-broadcast-message ${messageType}`} role="status">{message}</div>}
         </div>
-        {guestRecipientsText.trim() && <label className="guest-consent-confirm"><input type="checkbox" checked={guestConsentConfirmed} onChange={(event) => setGuestConsentConfirmed(event.target.checked)} /> I confirm these guest recipients agreed to receive EASYLIFE email invitations.</label>}
-        <button type="button" className="easy-btn easy-btn-primary" disabled={celebrationSending || Boolean(guestRecipientsText.trim() && !guestConsentConfirmed)} onClick={handleCelebrationBroadcast}>
-          {celebrationSending ? "Sending celebration…" : "Send celebration to all users"}
-        </button>
-        {message && <div className={`form-message ${messageType}`} role="status">{message}</div>}
       </section>}
 
+      <details className="notification-advanced-details">
+        <summary>Send a different notification</summary>
       <div className="admin-notification-form-container">
         <form onSubmit={handleSubmit} className="admin-notification-form">
           {message && (
@@ -280,6 +286,7 @@ export default function AdminNotifications() {
           </button>
         </form>
       </div>
+      </details>
 
       <div style={{ marginTop: 24 }}>
         <h2>

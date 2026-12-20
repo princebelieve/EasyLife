@@ -110,14 +110,18 @@ async function apiRequest(endpoint, options = {}) {
     const retryData = await readApiResponse(retry);
 
     if (!retry.ok) {
-      throw new Error(retryData.message || retryData.error || "Request failed");
+      const error = new Error(retryData.message || retryData.error || "Request failed");
+      error.status = retry.status;
+      throw error;
     }
 
     return retryData;
   }
 
   if (!res.ok) {
-    throw new Error(data.message || data.error || "Request failed");
+    const error = new Error(data.message || data.error || "Request failed");
+    error.status = res.status;
+    throw error;
   }
 
   return data;
