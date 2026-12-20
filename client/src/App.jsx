@@ -50,6 +50,7 @@ import PwaInstallBanner from "./components/PwaInstallBanner";
 import PrivacyConsentBanner from "./components/PrivacyConsentBanner";
 import SiteAnnouncementBanner from "./components/SiteAnnouncementBanner";
 import SitewideImageAdvert from "./components/SitewideImageAdvert";
+import GrandOpeningCelebration from "./components/GrandOpeningCelebration";
 import SupportAssistant from "./components/SupportAssistant";
 import SupportGuide from "./pages/SupportGuide";
 import HowToUse from "./pages/HowToUse";
@@ -116,6 +117,7 @@ export default function App() {
         <PrivacyConsentBanner />
         <SiteAnnouncementBanner />
         <SitewideImageAdvert />
+        <GrandOpeningCelebration />
         <PullToRefresh />
         <Suspense fallback={<div>Loading...</div>}>
           <Routes>

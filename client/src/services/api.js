@@ -513,6 +513,18 @@ export async function getTestimonials(featured = false) {
   return apiRequest(`/api/testimonials${featured ? "?featured=true" : ""}`);
 }
 
+export async function submitPublicReview({ name, testimony, website = "" }) {
+  return apiRequest("/api/testimonials/reviews", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, testimony, website }),
+  });
+}
+
+export async function sendGrandOpeningBroadcast() {
+  return apiRequest("/api/notifications/broadcast/grand-opening", { method: "POST" });
+}
+
 export async function getAdminTestimonials(token) {
   return apiRequest("/api/testimonials/admin", { headers: { Authorization: `Bearer ${token}` } });
 }

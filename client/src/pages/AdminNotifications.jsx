@@ -8,6 +8,7 @@ import {
   getMyNotificationRequests,
   approveNotificationRequest,
   rejectNotificationRequest,
+  sendGrandOpeningBroadcast,
 } from "../services/api";
 import { getToken } from "../utils/auth";
 
@@ -26,6 +27,7 @@ export default function AdminNotifications() {
   const [messageType, setMessageType] = useState(null);
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
+  const [celebrationSending, setCelebrationSending] = useState(false);
 
   useEffect(() => {
     if (!isAdminOrSubadmin) return;
@@ -132,6 +134,21 @@ export default function AdminNotifications() {
     }
   };
 
+  const handleCelebrationBroadcast = async () => {
+    setCelebrationSending(true);
+    setMessage(null);
+    try {
+      const result = await sendGrandOpeningBroadcast();
+      setMessageType(result.emailFailures ? "error" : "success");
+      setMessage(`Grand Opening Week notification delivered to ${result.recipientCount} accounts. Email: ${result.emailsSent} sent${result.emailFailures ? `, ${result.emailFailures} failed` : ""}.`);
+    } catch (error) {
+      setMessageType("error");
+      setMessage(error.message || "Unable to send the Grand Opening Week broadcast.");
+    } finally {
+      setCelebrationSending(false);
+    }
+  };
+
   return (
     <div className="admin-notifications-page">
       <header className="page-header">
@@ -140,6 +157,15 @@ export default function AdminNotifications() {
           <p>Create and send notifications to users</p>
         </div>
       </header>
+
+      {isAdmin && <section className="admin-notification-form-container" aria-labelledby="grand-opening-broadcast-heading">
+        <h2 id="grand-opening-broadcast-heading">Grand Opening Week celebration</h2>
+        <p>Send the decorative celebration email, in-app notification, and web push to all active registered users. This campaign can only be sent once.</p>
+        <button type="button" className="easy-btn easy-btn-primary" disabled={celebrationSending} onClick={handleCelebrationBroadcast}>
+          {celebrationSending ? "Sending celebration…" : "Send celebration to all users"}
+        </button>
+        {message && <div className={`form-message ${messageType}`} role="status">{message}</div>}
+      </section>}
 
       <div className="admin-notification-form-container">
         <form onSubmit={handleSubmit} className="admin-notification-form">

@@ -6,6 +6,8 @@ const { createNotification, createNotificationsForUsers, notifyAdmins } = requir
 const { sendPushToUsers } = require("../services/push.service");
 const { sendAnnouncementEmail } = require("../services/email");
 
+const publicReviewAttempts = new Map();
+
 function asBoolean(value) {
   return value === true || value === "true";
 }
@@ -76,6 +78,46 @@ async function getTestimonials(req, res) {
     res.json(testimonials);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+}
+
+async function submitPublicReview(req, res) {
+  try {
+    const name = String(req.body.name || "").trim();
+    const testimony = String(req.body.testimony || "").trim();
+    if (req.body.website) return res.status(200).json({ message: "Thank you for sharing your experience." });
+    if (name.length < 2 || name.length > 80 || testimony.length < 10 || testimony.length > 1200) {
+      return res.status(400).json({ message: "Please enter your name and a review between 10 and 1,200 characters." });
+    }
+    const now = Date.now();
+    const windowStart = now - 15 * 60 * 1000;
+    const attempts = (publicReviewAttempts.get(req.ip) || []).filter((time) => time > windowStart);
+    if (attempts.length >= 3) return res.status(429).json({ message: "Please wait before submitting another review." });
+    attempts.push(now);
+    publicReviewAttempts.set(req.ip, attempts);
+
+    const review = await Testimonial.create({
+      contentType: "testimony",
+      mediaType: "text",
+      title: "Grand Opening Week review",
+      name,
+      role: "EASYLIFE community",
+      testimony,
+      approved: false,
+      status: "inactive",
+      submittedBy: undefined,
+    });
+    await notifyAdmins({
+      type: "content.upload",
+      title: "Grand Opening Week review submitted",
+      body: `${name} shared an EASYLIFE review for approval.`,
+      link: "/admin/testimonials",
+      data: { contentId: review._id, status: "pending" },
+    });
+    return res.status(201).json({ message: "Thank you. Your review has been sent to EASYLIFE for approval." });
+  } catch (error) {
+    console.error("Public review submission failed:", error.message);
+    return res.status(500).json({ message: "We couldn’t submit your review. Please try again." });
   }
 }
 
@@ -270,6 +312,7 @@ async function deleteTestimonial(req, res) {
 
 module.exports = {
   getTestimonials,
+  submitPublicReview,
   getTestimonialById,
   getAdminTestimonials,
   createContentUploadUrl,

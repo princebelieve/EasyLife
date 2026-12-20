@@ -141,9 +141,26 @@ async function sendAnnouncementEmail({ to, title, body, link }) {
   return sendViaGmail({ to, subject, text: `${body}\n\n${link || ""}`, html });
 }
 
+async function sendGrandOpeningEmail({ to, name = "friend", siteUrl = "https://easylifewellnesshub.com" }) {
+  if (!isGrandOpeningEmailConfigured()) {
+    throw new Error("Gmail delivery is not configured on the API server.");
+  }
+  const subject = "EASYLIFE Grand Opening & Birthday Celebration";
+  const safeName = String(name).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  const cardUrl = `${siteUrl.replace(/\/$/, "")}/grand-opening-birthday-card.jpg`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f5f1e7;font-family:Arial,sans-serif;color:#173723"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f1e7;padding:28px 12px"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;overflow:hidden;border-radius:18px;background:#fffdf7;box-shadow:0 10px 34px rgba(15,40,24,.14)"><tr><td style="padding:24px 26px 18px;text-align:center;background:#0b321e;color:#fff8e6"><div style="font-size:12px;letter-spacing:3px;color:#e8c66a;font-weight:bold">EASYLIFE WELLNESS HUB</div><h1 style="font-family:Georgia,serif;font-size:30px;line-height:1.15;margin:14px 0 8px">A new chapter begins</h1><p style="margin:0;color:#e8eddf">Grand Opening &amp; Birthday Celebration</p></td></tr><tr><td style="padding:20px 22px 0"><img src="${cardUrl}" width="556" alt="EASYLIFE Grand Opening and Birthday Celebration invitation" style="display:block;width:100%;height:auto;border-radius:12px;border:1px solid #e8c66a"></td></tr><tr><td style="padding:22px 28px 28px"><p style="font-size:16px;line-height:1.6">Hello ${safeName},</p><p style="font-size:16px;line-height:1.65">We’re celebrating the grand opening of EASYLIFE WELLNESS HUB and the birthday of our CEO, Dr. Chinaza Nwaka. This milestone marks the beginning of a new chapter in wellness, learning, and community.</p><p style="font-size:15px;line-height:1.6"><strong>Thank you for being part of the EASYLIFE community.</strong> We’d love to hear what this celebration and the hub mean to you.</p><p style="text-align:center;margin:26px 0 8px"><a href="${siteUrl.replace(/\/$/, "")}/testimonials#share-review" style="display:inline-block;padding:13px 20px;border-radius:9px;background:#11663b;color:#fff;text-decoration:none;font-weight:bold">Share your EASYLIFE experience</a></p><p style="text-align:center;color:#65766a;font-size:12px;line-height:1.5">EASYLIFE WELLNESS HUB · No. 97 Akpakpava Road, Benin City</p></td></tr></table></td></tr></table></body></html>`;
+  return sendViaGmail({ to, subject, html, text: `Hello ${name}, EASYLIFE WELLNESS HUB is celebrating its grand opening and Dr. Chinaza Nwaka's birthday. Share your experience: ${siteUrl}/testimonials#share-review` });
+}
+
+function isGrandOpeningEmailConfigured() {
+  return Boolean(process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET && process.env.GMAIL_REFRESH_TOKEN && process.env.EMAIL_USER);
+}
+
 module.exports = {
   sendResetPasswordEmail,
   sendPasswordResetSuccessEmail,
   sendEmailVerification,
   sendAnnouncementEmail,
+  sendGrandOpeningEmail,
+  isGrandOpeningEmailConfigured,
 };

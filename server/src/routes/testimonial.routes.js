@@ -2,6 +2,7 @@ const express = require("express");
 const upload = require("../middleware/testimonialUpload");
 const {
   getTestimonials,
+  submitPublicReview,
   getTestimonialById,
   getAdminTestimonials,
   createContentUploadUrl,
@@ -14,6 +15,7 @@ const { protect, adminOrSubadminOnly } = require("../middleware/auth");
 const router = express.Router();
 
 router.get("/", getTestimonials);
+router.post("/reviews", submitPublicReview);
 router.get("/admin", protect, adminOrSubadminOnly, getAdminTestimonials);
 router.get("/:id", getTestimonialById);
 router.post("/admin/upload-url", protect, adminOrSubadminOnly, createContentUploadUrl);
