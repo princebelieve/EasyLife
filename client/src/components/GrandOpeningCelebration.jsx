@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, MapPin, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, MapPin, X } from "lucide-react";
 
 const START = new Date("2026-12-20T00:00:00+01:00").getTime();
 const END = new Date("2026-12-28T00:00:00+01:00").getTime();
