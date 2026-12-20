@@ -521,8 +521,12 @@ export async function submitPublicReview({ name, testimony, website = "" }) {
   });
 }
 
-export async function sendGrandOpeningBroadcast() {
-  return apiRequest("/api/notifications/broadcast/grand-opening", { method: "POST" });
+export async function sendGrandOpeningBroadcast({ guestRecipientsText = "", guestConsentConfirmed = false } = {}) {
+  return apiRequest("/api/notifications/broadcast/grand-opening", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ guestRecipientsText, guestConsentConfirmed }),
+  });
 }
 
 export async function getAdminTestimonials(token) {

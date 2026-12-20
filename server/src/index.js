@@ -25,6 +25,7 @@ const adminShippingRoutes = require("./routes/adminShipping.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const pushRoutes = require("./routes/push.routes");
 const testimonialRoutes = require("./routes/testimonial.routes");
+const emailRoutes = require("./routes/email.routes");
 const shareRoutes = require("./routes/share.routes");
 const distributorRoutes = require("./routes/distributor.routes");
 const adminDistributorRoutes = require("./routes/admin.distributor.routes");
@@ -278,6 +279,7 @@ app.use("/api/admin/shipping", adminShippingRoutes);
 app.use("/api/admin/products", adminProductRoutes);
 app.use("/api/admin/notifications", adminNotificationRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/email", emailRoutes);
 app.use("/api/push", pushRoutes);
 app.use("/api/admin/users", adminUserRoutes);
 

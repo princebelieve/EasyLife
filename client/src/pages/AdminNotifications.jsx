@@ -28,6 +28,8 @@ export default function AdminNotifications() {
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [celebrationSending, setCelebrationSending] = useState(false);
+  const [guestRecipientsText, setGuestRecipientsText] = useState("");
+  const [guestConsentConfirmed, setGuestConsentConfirmed] = useState(false);
 
   useEffect(() => {
     if (!isAdminOrSubadmin) return;
@@ -138,9 +140,11 @@ export default function AdminNotifications() {
     setCelebrationSending(true);
     setMessage(null);
     try {
-      const result = await sendGrandOpeningBroadcast();
+      const result = await sendGrandOpeningBroadcast({ guestRecipientsText, guestConsentConfirmed });
       setMessageType(result.emailFailures ? "error" : "success");
-      setMessage(`Grand Opening Week notification delivered to ${result.recipientCount} accounts. Email: ${result.emailsSent} sent${result.emailFailures ? `, ${result.emailFailures} failed` : ""}.`);
+      setMessage(`Grand Opening Week sent. Registered accounts: ${result.registeredRecipientCount}; guest email addresses: ${result.guestRecipientCount}. Emails sent now: ${result.emailsSent}${result.emailFailures ? `; failed: ${result.emailFailures}` : ""}${result.suppressedCount ? `; opted-out addresses skipped: ${result.suppressedCount}` : ""}.`);
+      setGuestRecipientsText("");
+      setGuestConsentConfirmed(false);
     } catch (error) {
       setMessageType("error");
       setMessage(error.message || "Unable to send the Grand Opening Week broadcast.");
@@ -160,8 +164,15 @@ export default function AdminNotifications() {
 
       {isAdmin && <section className="admin-notification-form-container" aria-labelledby="grand-opening-broadcast-heading">
         <h2 id="grand-opening-broadcast-heading">Grand Opening Week celebration</h2>
-        <p>Send the decorative celebration email, in-app notification, and web push to all active registered users. This campaign can only be sent once.</p>
-        <button type="button" className="easy-btn easy-btn-primary" disabled={celebrationSending} onClick={handleCelebrationBroadcast}>
+        <p>Send the CEO’s celebration email and in-app notification to active registered users. Add opted-in guests below to include people without EASYLIFE accounts.</p>
+        <div className="form-group">
+          <label htmlFor="guest-celebration-emails">Guest email addresses</label>
+          <textarea id="guest-celebration-emails" rows={5} value={guestRecipientsText} onChange={(event) => setGuestRecipientsText(event.target.value)} placeholder={"Paste one address per line, or use Name <email@example.com>\nA CSV with email and optional name columns also works."} />
+          <small>Up to 100 entries per send. Duplicate addresses, registered accounts, and opted-out addresses are skipped.</small>
+          <label className="guest-csv-upload">Upload CSV<input type="file" accept=".csv,text/csv" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; setGuestRecipientsText(await file.text()); event.target.value = ""; }} /></label>
+        </div>
+        {guestRecipientsText.trim() && <label className="guest-consent-confirm"><input type="checkbox" checked={guestConsentConfirmed} onChange={(event) => setGuestConsentConfirmed(event.target.checked)} /> I confirm these guest recipients agreed to receive EASYLIFE email invitations.</label>}
+        <button type="button" className="easy-btn easy-btn-primary" disabled={celebrationSending || Boolean(guestRecipientsText.trim() && !guestConsentConfirmed)} onClick={handleCelebrationBroadcast}>
           {celebrationSending ? "Sending celebration…" : "Send celebration to all users"}
         </button>
         {message && <div className={`form-message ${messageType}`} role="status">{message}</div>}

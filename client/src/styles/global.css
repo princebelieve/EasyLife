@@ -54,6 +54,10 @@
 .community-review-message.is-error { color: #a33127; }
 .easy-intro-switch { margin-top: 14px; padding: 0; border: 0; background: none; color: #11663b; font: inherit; font-weight: 800; cursor: pointer; }
 .easy-intro-copy { animation: grandOpeningIn .35s ease both; }
+.guest-consent-confirm { display: flex; align-items: flex-start; gap: 9px; max-width: 680px; margin: 10px 0 16px; color: #31513b; font-size: 13px; line-height: 1.5; }
+.guest-consent-confirm input { flex: 0 0 auto; margin-top: 3px; }
+.guest-csv-upload { display: inline-flex; align-items: center; gap: 9px; margin-top: 10px; font-size: 13px; font-weight: 700; }
+.guest-csv-upload input { max-width: 100%; font-size: 12px; }
 @media (max-width: 720px) { .community-review-card { grid-template-columns: 1fr; } }
 
 body {

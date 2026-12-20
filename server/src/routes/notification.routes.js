@@ -1,9 +1,10 @@
 const express = require("express");
 const { protect, adminOnly, adminOrSubadminOnly } = require("../middleware/auth");
 const Notification = require("../models/Notification");
+const CampaignEmailRecipient = require("../models/CampaignEmailRecipient");
+const EmailSuppression = require("../models/EmailSuppression");
 const { sendPushToUser, sendPushToUsers } = require("../services/push.service");
-const { sendGrandOpeningEmail, isGrandOpeningEmailConfigured } = require("../services/email");
-const { adminOnly } = require("../middleware/auth");
+const { sendGrandOpeningEmail, isGrandOpeningEmailConfigured, createEmailUnsubscribeToken } = require("../services/email");
 
 const router = express.Router();
 
@@ -157,30 +158,68 @@ router.post("/broadcast/all", protect, async (req, res) => {
 // web push (where subscribed), and a decorative HTML email to active accounts.
 router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => {
   const dispatchType = "celebration.grand-opening-2026";
+  const campaignKey = "grand-opening-week-2026";
   try {
     if (!isGrandOpeningEmailConfigured()) {
       return res.status(503).json({ message: "Email delivery is not configured on the server, so the celebration broadcast was not sent." });
     }
     const User = require("../models/User");
-    const existing = await Notification.find({ type: dispatchType, isGlobal: true }).select("userId data").lean();
-    if (existing.length && existing.every((notification) => notification.data?.emailSent === true)) {
-      return res.status(409).json({ message: "The Grand Opening Week broadcast has already been sent." });
+    const { guestRecipientsText = "", guestConsentConfirmed = false } = req.body || {};
+    const guestLines = String(guestRecipientsText).replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (guestLines.length > 100) return res.status(400).json({ message: "Please add no more than 100 guest email addresses at a time." });
+
+    const importedGuests = [];
+    const seenEmails = new Set();
+    for (const line of guestLines) {
+      if (/^(?:(?:email(?: address)?\s*,\s*name)|(?:name\s*,\s*email(?: address)?))(?:\s*,|$)/i.test(line)) continue;
+      const match = line.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+      if (!match) return res.status(400).json({ message: `This line does not contain a valid email address: ${line.slice(0, 100)}` });
+      const email = match[0].trim().toLowerCase();
+      if (seenEmails.has(email)) continue;
+      seenEmails.add(email);
+      const name = line.replace(match[0], "").replace(/[<>\",]/g, " ").trim();
+      importedGuests.push({ email, name: name.slice(0, 80) });
+    }
+    if (importedGuests.length && guestConsentConfirmed !== true) {
+      return res.status(400).json({ message: "Confirm that these guest recipients opted in to receive EASYLIFE email invitations." });
     }
 
+    const existing = await Notification.find({ type: dispatchType, isGlobal: true }).select("userId data").lean();
     const isRetry = existing.length > 0;
     const users = await User.find(isRetry
       ? { _id: { $in: existing.filter((item) => item.data?.emailSent !== true).map((item) => item.userId) }, isDeleted: { $ne: true }, isSuspended: { $ne: true } }
       : { isDeleted: { $ne: true }, isSuspended: { $ne: true } })
       .select("_id name email").lean();
-    if (!users.length) return res.status(400).json({ message: "No active registered users were found." });
+    const allActiveEmails = await User.distinct("email", { isDeleted: { $ne: true }, isSuspended: { $ne: true } });
+
+    const previousGuests = await CampaignEmailRecipient.find({ campaignKey }).select("_id email status").lean();
+    const suppressions = await EmailSuppression.find({ email: { $in: [...allActiveEmails, ...importedGuests.map((guest) => guest.email), ...previousGuests.map((guest) => guest.email)] } }).select("email").lean();
+    const suppressedEmails = new Set(suppressions.map((item) => item.email));
+    const registeredEmails = new Set(allActiveEmails.map((email) => email.toLowerCase()));
+    const eligibleGuests = importedGuests.filter((guest) => !registeredEmails.has(guest.email) && !suppressedEmails.has(guest.email));
+    const alreadyImported = new Set(previousGuests.map((item) => item.email));
+    const newGuests = eligibleGuests.filter((guest) => !alreadyImported.has(guest.email));
+    if (newGuests.length) {
+      await CampaignEmailRecipient.insertMany(newGuests.map((guest) => ({ ...guest, campaignKey, consentConfirmedAt: new Date() })), { ordered: false });
+    }
+    const newlySuppressedGuestIds = previousGuests.filter((guest) => guest.status === "pending" && suppressedEmails.has(guest.email)).map((guest) => guest._id);
+    if (newlySuppressedGuestIds.length) await CampaignEmailRecipient.updateMany({ _id: { $in: newlySuppressedGuestIds } }, { $set: { status: "suppressed" } });
+    const pendingGuests = await CampaignEmailRecipient.find({ campaignKey, status: "pending" }).lean();
+
+    if (existing.length && existing.every((notification) => notification.data?.emailSent === true) && !pendingGuests.length && !newGuests.length) {
+      return res.status(409).json({ message: "The Grand Opening Week broadcast has already been sent to these recipients." });
+    }
+    if (!users.length && !pendingGuests.length) {
+      return res.status(400).json({ message: "No registered users or eligible guest recipients are available to email." });
+    }
 
     if (!isRetry) await Notification.insertMany(users.map((user) => ({
       userId: user._id,
       type: dispatchType,
       title: "EASYLIFE Grand Opening & Birthday Celebration",
-      body: "We’re celebrating the opening of EASYLIFE WELLNESS HUB and Dr. Chinaza Nwaka’s birthday. Join Grand Opening Week and share your experience.",
+      body: "Join us for Grand Opening Week: EASYLIFE WELLNESS HUB opened on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. Share your experience.",
       link: "/testimonials#share-review",
-      data: { campaign: "grand-opening-week-2026", emailSent: false },
+      data: { campaign: campaignKey, emailSent: suppressedEmails.has(user.email.toLowerCase()) },
       senderId: req.user._id,
       senderName: req.user.name,
       senderRole: "admin",
@@ -192,24 +231,45 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
 
     const pushResult = isRetry ? null : await sendPushToUsers(users.map((user) => user._id), {
       title: "EASYLIFE Grand Opening Week",
-      body: "We’re celebrating our grand opening and Dr. Chinaza Nwaka’s birthday. Share your EASYLIFE experience.",
+      body: "Grand Opening Week celebrates EASYLIFE’s opening on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. Share your experience.",
       link: "/testimonials#share-review",
       data: { campaign: "grand-opening-week-2026" },
     }).catch((error) => { console.error("Grand opening push failed:", error.message); return null; });
 
     let emailsSent = 0;
     let emailFailures = 0;
+    const siteUrl = "https://easylifewellnesshub.com";
     for (let start = 0; start < users.length; start += 5) {
       const batch = users.slice(start, start + 5);
       const results = await Promise.allSettled(batch.map(async (user) => {
-        await sendGrandOpeningEmail({ to: user.email, name: user.name });
+        if (suppressedEmails.has(user.email.toLowerCase())) {
+          await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailSent": true } });
+          return false;
+        }
+        const unsubscribeToken = createEmailUnsubscribeToken(user.email);
+        const unsubscribeUrl = `${siteUrl}/api/email/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
+        await sendGrandOpeningEmail({ to: user.email, name: user.name, unsubscribeUrl });
         await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailSent": true } });
+        return true;
+      }));
+      emailsSent += results.filter((result) => result.status === "fulfilled" && result.value === true).length;
+      emailFailures += results.filter((result) => result.status === "rejected").length;
+    }
+
+    for (let start = 0; start < pendingGuests.length; start += 5) {
+      const batch = pendingGuests.slice(start, start + 5);
+      const results = await Promise.allSettled(batch.map(async (recipient) => {
+        const unsubscribeToken = createEmailUnsubscribeToken(recipient.email);
+        const unsubscribeUrl = `${siteUrl}/api/email/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
+        await sendGrandOpeningEmail({ to: recipient.email, name: recipient.name || "EASYLIFE family", unsubscribeUrl });
+        await CampaignEmailRecipient.updateOne({ _id: recipient._id }, { $set: { status: "sent", sentAt: new Date() } });
       }));
       emailsSent += results.filter((result) => result.status === "fulfilled").length;
       emailFailures += results.filter((result) => result.status === "rejected").length;
     }
 
-    return res.json({ message: "Grand Opening Week broadcast completed.", recipientCount: isRetry ? existing.length : users.length, emailsSent, emailFailures, pushResult: Boolean(pushResult) });
+    const totalSuppressed = [...suppressedEmails].length;
+    return res.json({ message: "Grand Opening Week broadcast completed.", registeredRecipientCount: isRetry ? existing.length : users.length, guestRecipientCount: alreadyImported.size + newGuests.length, emailsSent, emailFailures, suppressedCount: totalSuppressed, pushResult: Boolean(pushResult) });
   } catch (error) {
     console.error("Grand opening broadcast failed:", error.message);
     return res.status(500).json({ message: "Failed to send the Grand Opening Week broadcast." });
