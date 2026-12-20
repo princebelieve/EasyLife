@@ -9,6 +9,8 @@ import {
   approveNotificationRequest,
   rejectNotificationRequest,
   sendGrandOpeningBroadcast,
+  getGrandOpeningEmailReport,
+  getGrandOpeningBroadcastPreview,
 } from "../services/api";
 import { getToken } from "../utils/auth";
 
@@ -30,6 +32,9 @@ export default function AdminNotifications() {
   const [celebrationSending, setCelebrationSending] = useState(false);
   const [guestRecipientsText, setGuestRecipientsText] = useState("");
   const [guestConsentConfirmed, setGuestConsentConfirmed] = useState(false);
+  const [emailReport, setEmailReport] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState("");
 
   useEffect(() => {
     if (!isAdminOrSubadmin) return;
@@ -140,11 +145,34 @@ export default function AdminNotifications() {
     setCelebrationSending(true);
     setMessage(null);
     try {
+      let preview;
+      let lastReadinessError;
+      for (let attempt = 0; attempt < 45; attempt += 1) {
+        setMessageType("success");
+        setMessage(attempt === 0
+          ? "Checking the API and user database before sending…"
+          : `The API or user database is waking up. Waiting before sending… (${attempt * 2}s)`);
+        try {
+          preview = await getGrandOpeningBroadcastPreview();
+          break;
+        } catch (error) {
+          lastReadinessError = error;
+          if (error.status !== 503 && ![502, 504].includes(error.status) && error.name !== "TypeError" && error.name !== "AbortError" && error.name !== "TimeoutError") throw error;
+          if (attempt < 44) await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        }
+      }
+      if (!preview) {
+        throw new Error(`The API did not become ready within 90 seconds. No messages were sent. ${lastReadinessError?.message || "Please try again when the server is available."}`);
+      }
+      if (!preview.activeRegisteredAccounts && !guestRecipientsText.trim()) {
+        throw new Error("The API is responding, but its user database returned zero active accounts. No messages were sent. Check the recipient preview and try again after confirming the database is loaded.");
+      }
       const result = await sendGrandOpeningBroadcast({ guestRecipientsText, guestConsentConfirmed });
       setMessageType(result.emailFailures ? "error" : "success");
-      setMessage(`Grand Opening Week sent. Registered accounts: ${result.registeredRecipientCount}; guest email addresses: ${result.guestRecipientCount}. Emails sent now: ${result.emailsSent}${result.emailFailures ? `; failed: ${result.emailFailures}` : ""}${result.suppressedCount ? `; opted-out addresses skipped: ${result.suppressedCount}` : ""}.`);
+      setMessage(`Grand Opening Week email run finished. Gmail accepted ${result.emailsAcceptedByGmail} messages for sending across ${result.registeredRecipientCount} registered accounts and ${result.guestRecipientCount} guest addresses. API failures: ${result.emailFailures}; opted-out addresses skipped: ${result.suppressedCount}. Inbox placement is not confirmed by the Gmail API.`);
       setGuestRecipientsText("");
       setGuestConsentConfirmed(false);
+      await loadEmailReport();
     } catch (error) {
       setMessageType("error");
       setMessage(error.status === 404
@@ -152,6 +180,20 @@ export default function AdminNotifications() {
         : error.message || "Unable to send the Grand Opening Week broadcast.");
     } finally {
       setCelebrationSending(false);
+    }
+  };
+
+  const loadEmailReport = async () => {
+    setReportLoading(true);
+    setReportError("");
+    try {
+      setEmailReport(await getGrandOpeningEmailReport());
+    } catch (error) {
+      setReportError(error.status === 404
+        ? "The live API does not have the email report route yet. Deploy the updated API to view campaign status."
+        : error.message || "Unable to load campaign status.");
+    } finally {
+      setReportLoading(false);
     }
   };
 
@@ -179,6 +221,9 @@ export default function AdminNotifications() {
             {celebrationSending ? "Sending celebration…" : "Send celebration"}
           </button>
           {message && <div className={`grand-opening-broadcast-message ${messageType}`} role="status">{message}</div>}
+          <button type="button" className="grand-opening-report-button" disabled={reportLoading} onClick={loadEmailReport}>{reportLoading ? "Loading email report…" : "Check email report"}</button>
+          {reportError && <div className="grand-opening-broadcast-message error" role="status">{reportError}</div>}
+          {emailReport && <div className="grand-opening-email-report" aria-live="polite"><strong>Campaign email report</strong><span>Registered: Gmail accepted {emailReport.registered.accepted} of {emailReport.registered.total}; failures {emailReport.registered.failed}; opt-outs {emailReport.registered.suppressed}; not confirmed {emailReport.registered.notConfirmed}.</span><span>Guests: Gmail accepted {emailReport.guests.accepted} of {emailReport.guests.total}; opt-outs {emailReport.guests.suppressed}; not confirmed {emailReport.guests.notConfirmed}.</span><small>“Accepted” means Gmail accepted the send request. It doesn’t confirm the message reached the inbox.</small></div>}
         </div>
       </section>}
 

@@ -533,6 +533,16 @@ export async function sendGrandOpeningBroadcast({ guestRecipientsText = "", gues
   });
 }
 
+export async function getGrandOpeningBroadcastPreview(signal) {
+  return apiRequest("/api/notifications/broadcast/grand-opening/preview", {
+    signal: signal || (typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(15000) : undefined),
+  });
+}
+
+export async function getGrandOpeningEmailReport() {
+  return apiRequest("/api/notifications/broadcast/grand-opening/status");
+}
+
 export async function getAdminTestimonials(token) {
   return apiRequest("/api/testimonials/admin", { headers: { Authorization: `Bearer ${token}` } });
 }

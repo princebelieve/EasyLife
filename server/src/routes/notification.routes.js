@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const { protect, adminOnly, adminOrSubadminOnly } = require("../middleware/auth");
 const Notification = require("../models/Notification");
 const CampaignEmailRecipient = require("../models/CampaignEmailRecipient");
@@ -7,6 +8,11 @@ const { sendPushToUser, sendPushToUsers } = require("../services/push.service");
 const { sendGrandOpeningEmail, isGrandOpeningEmailConfigured, createEmailUnsubscribeToken } = require("../services/email");
 
 const router = express.Router();
+
+function maskEmail(email = "") {
+  const [local = "", domain = ""] = String(email).split("@");
+  return `${local.slice(0, 1)}***@${domain}`;
+}
 
 router.get("/", protect, async (req, res) => {
   try {
@@ -156,10 +162,54 @@ router.post("/broadcast/all", protect, async (req, res) => {
 
 // One-time Grand Opening Week broadcast. This sends an in-app notification,
 // web push (where subscribed), and a decorative HTML email to active accounts.
+router.get("/broadcast/grand-opening/preview", protect, adminOnly, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ message: "The API is waking up or reconnecting to the user database." });
+  }
+  try {
+    const User = require("../models/User");
+    const activeRegisteredAccounts = await User.countDocuments({ isDeleted: { $ne: true }, isSuspended: { $ne: true } }).maxTimeMS(10000);
+    res.set("Cache-Control", "no-store");
+    return res.json({ ready: true, activeRegisteredAccounts });
+  } catch (error) {
+    console.error("Grand opening recipient preview failed:", error.message);
+    return res.status(503).json({ message: "The user database is not ready yet. Please wait while it reconnects." });
+  }
+});
+
+router.get("/broadcast/grand-opening/status", protect, adminOnly, async (req, res) => {
+  try {
+    const notifications = await Notification.find({ type: "celebration.grand-opening-2026", isGlobal: true }).select("data.emailSent data.emailStatus").lean();
+    const guests = await CampaignEmailRecipient.find({ campaignKey: "grand-opening-week-2026" }).select("status").lean();
+    const statuses = notifications.map((item) => item.data?.emailStatus || (item.data?.emailSent ? "accepted" : "not-confirmed"));
+    res.json({
+      registered: {
+        total: notifications.length,
+        accepted: statuses.filter((status) => status === "accepted").length,
+        failed: statuses.filter((status) => status === "failed").length,
+        suppressed: statuses.filter((status) => status === "suppressed").length,
+        notConfirmed: statuses.filter((status) => status === "not-confirmed" || status === "pending").length,
+      },
+      guests: {
+        total: guests.length,
+        accepted: guests.filter((item) => item.status === "sent").length,
+        suppressed: guests.filter((item) => item.status === "suppressed").length,
+        notConfirmed: guests.filter((item) => item.status === "pending").length,
+      },
+    });
+  } catch (error) {
+    console.error("Grand opening email report failed:", error.message);
+    res.status(500).json({ message: "Unable to load the Grand Opening email report." });
+  }
+});
+
 router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => {
   const dispatchType = "celebration.grand-opening-2026";
   const campaignKey = "grand-opening-week-2026";
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ message: "The user database is not ready. No celebration messages were sent." });
+    }
     if (!isGrandOpeningEmailConfigured()) {
       return res.status(503).json({ message: "Email delivery is not configured on the server, so the celebration broadcast was not sent." });
     }
@@ -190,6 +240,9 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
       ? { _id: { $in: existing.filter((item) => item.data?.emailSent !== true).map((item) => item.userId) }, isDeleted: { $ne: true }, isSuspended: { $ne: true } }
       : { isDeleted: { $ne: true }, isSuspended: { $ne: true } })
       .select("_id name email").lean();
+    if (!users.length && !isRetry && !importedGuests.length) {
+      return res.status(409).json({ message: "No active registered accounts were found, so the campaign was not sent. Wait for the user database to finish loading and check the recipient preview." });
+    }
     const allActiveEmails = await User.distinct("email", { isDeleted: { $ne: true }, isSuspended: { $ne: true } });
 
     const previousGuests = await CampaignEmailRecipient.find({ campaignKey }).select("_id email status").lean();
@@ -219,7 +272,7 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
       title: "EASYLIFE Grand Opening & Birthday Celebration",
       body: "Join us for Grand Opening Week: EASYLIFE WELLNESS HUB opened on the birthday of our CEO, Dr. Comfort Chinaza Nwaka. Share your experience.",
       link: "/share-review",
-      data: { campaign: campaignKey, emailSent: suppressedEmails.has(user.email.toLowerCase()) },
+      data: { campaign: campaignKey, emailSent: suppressedEmails.has(user.email.toLowerCase()), emailStatus: suppressedEmails.has(user.email.toLowerCase()) ? "suppressed" : "pending" },
       senderId: req.user._id,
       senderName: req.user.name,
       senderRole: "admin",
@@ -243,17 +296,24 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
       const batch = users.slice(start, start + 5);
       const results = await Promise.allSettled(batch.map(async (user) => {
         if (suppressedEmails.has(user.email.toLowerCase())) {
-          await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailSent": true } });
+          await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailSent": true, "data.emailStatus": "suppressed" } });
           return false;
         }
         const unsubscribeToken = createEmailUnsubscribeToken(user.email);
         const unsubscribeUrl = `${siteUrl}/api/email/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
         await sendGrandOpeningEmail({ to: user.email, name: user.name, unsubscribeUrl });
-        await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailSent": true } });
+        await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailSent": true, "data.emailStatus": "accepted" } });
         return true;
       }));
       emailsSent += results.filter((result) => result.status === "fulfilled" && result.value === true).length;
       emailFailures += results.filter((result) => result.status === "rejected").length;
+      for (let index = 0; index < results.length; index += 1) {
+        const result = results[index];
+        if (result.status !== "rejected") continue;
+        const user = batch[index];
+        await Notification.updateOne({ type: dispatchType, userId: user._id, isGlobal: true }, { $set: { "data.emailStatus": "failed" } });
+        console.error(`Grand opening email failed for ${maskEmail(user.email)}:`, result.reason?.message || "Unknown Gmail API error");
+      }
     }
 
     for (let start = 0; start < pendingGuests.length; start += 5) {
@@ -266,10 +326,14 @@ router.post("/broadcast/grand-opening", protect, adminOnly, async (req, res) => 
       }));
       emailsSent += results.filter((result) => result.status === "fulfilled").length;
       emailFailures += results.filter((result) => result.status === "rejected").length;
+      for (let index = 0; index < results.length; index += 1) {
+        const result = results[index];
+        if (result.status === "rejected") console.error(`Grand opening guest email failed for ${maskEmail(batch[index].email)}:`, result.reason?.message || "Unknown Gmail API error");
+      }
     }
 
     const totalSuppressed = [...suppressedEmails].length;
-    return res.json({ message: "Grand Opening Week broadcast completed.", registeredRecipientCount: isRetry ? existing.length : users.length, guestRecipientCount: alreadyImported.size + newGuests.length, emailsSent, emailFailures, suppressedCount: totalSuppressed, pushResult: Boolean(pushResult) });
+    return res.json({ message: "Grand Opening Week broadcast completed.", registeredRecipientCount: isRetry ? existing.length : users.length, guestRecipientCount: alreadyImported.size + newGuests.length, emailsAcceptedByGmail: emailsSent, emailFailures, suppressedCount: totalSuppressed, pushResult: Boolean(pushResult) });
   } catch (error) {
     console.error("Grand opening broadcast failed:", error.message);
     return res.status(500).json({ message: "Failed to send the Grand Opening Week broadcast." });

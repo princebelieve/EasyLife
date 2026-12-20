@@ -12,6 +12,7 @@ export default function AdminUsers() {
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [notificationState, setNotificationState] = useState({
     userId: null,
     showForm: false,
@@ -20,11 +21,17 @@ export default function AdminUsers() {
 
   useEffect(() => {
     async function load() {
+      setLoading(true);
+      setLoadError("");
       try {
         const data = await getAdminUsers(token);
+        if (!Array.isArray(data)) {
+          throw new Error("The server returned an unexpected users response.");
+        }
         setUsers(data);
       } catch (err) {
         console.error(err);
+        setLoadError(err.message || "Unable to load users. Please try again.");
       } finally {
         setLoading(false);
       }
@@ -153,7 +160,12 @@ export default function AdminUsers() {
     <div>
       <h1 className="title">Users</h1>
 
-      {users.length === 0 ? (
+      {loadError ? (
+        <div className="admin-card" role="alert">
+          <p>Users could not be loaded: {loadError}</p>
+          <button className="btn" onClick={() => window.location.reload()}>Try again</button>
+        </div>
+      ) : users.length === 0 ? (
         <div className="admin-card">No users found</div>
       ) : (
         <div className="admin-grid">

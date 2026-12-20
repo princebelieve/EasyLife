@@ -27,6 +27,12 @@ function base64UrlEncode(str) {
     .replace(/=+$/, "");
 }
 
+function encodeMimeHeader(value) {
+  const headerValue = String(value || "");
+  if (/^[\x20-\x7e]*$/.test(headerValue)) return headerValue;
+  return `=?UTF-8?B?${Buffer.from(headerValue, "utf8").toString("base64")}?=`;
+}
+
 async function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -48,7 +54,7 @@ async function sendViaGmail({ to, subject, text, html, extraHeaders = [] }) {
   const messageLines = [];
   messageLines.push(`From: ${process.env.EMAIL_USER}`);
   messageLines.push(`To: ${to}`);
-  messageLines.push(`Subject: ${subject}`);
+  messageLines.push(`Subject: ${encodeMimeHeader(subject)}`);
   messageLines.push("MIME-Version: 1.0");
   messageLines.push('Content-Type: text/html; charset="UTF-8"');
   messageLines.push(...extraHeaders);
@@ -147,7 +153,7 @@ async function sendGrandOpeningEmail({ to, name = "friend", siteUrl = "https://e
   if (!isGrandOpeningEmailConfigured()) {
     throw new Error("Gmail delivery is not configured on the API server.");
   }
-  const subject = "You’re invited: EASYLIFE Grand Opening & Birthday Celebration";
+  const subject = "You're invited: EASYLIFE Grand Opening & Birthday Celebration";
   const safeName = String(name).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const cardUrl = `${siteUrl.replace(/\/$/, "")}/grand-opening-birthday-card.jpg`;
   const siteBase = siteUrl.replace(/\/$/, "");
