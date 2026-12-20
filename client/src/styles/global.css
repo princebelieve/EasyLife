@@ -13,11 +13,12 @@
 }
 
 /* One-week EASYLIFE grand opening celebration */
-.grand-opening-strip { position: relative; z-index: 980; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 9px 20px; color: #fff8e6; background: linear-gradient(100deg, #0b321e, #11552f 58%, #0b321e); border-bottom: 1px solid rgba(232,198,106,.55); font-size: 13px; text-align: center; }
+.grand-opening-strip { position: relative; z-index: 980; display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 9px 20px; color: #fff8e6; background: linear-gradient(100deg, #0b321e, #11552f 58%, #0b321e); border-bottom: 1px solid rgba(232,198,106,.55); font-size: 13px; text-align: center; }
 .grand-opening-strip > span:nth-child(2) { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .grand-opening-strip-mark { color: #e8c66a; }
 .grand-opening-strip button, .grand-opening-peek-copy button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 0; border: 0; background: transparent; color: #f3d886; font: inherit; font-weight: 750; cursor: pointer; }
-.grand-opening-peek { position: fixed; z-index: 990; right: 22px; bottom: 22px; display: grid; grid-template-columns: 104px minmax(170px, 1fr); gap: 13px; width: min(390px, calc(100vw - 28px)); padding: 12px; border: 1px solid rgba(255,255,255,.7); border-radius: 18px; background: rgba(12, 31, 20, .74); color: #fffdf6; box-shadow: 0 18px 55px rgba(0,0,0,.3); backdrop-filter: blur(18px) saturate(145%); -webkit-backdrop-filter: blur(18px) saturate(145%); animation: grandOpeningIn .55s cubic-bezier(.2,.8,.2,1) both; }
+.grand-opening-strip button { margin-left: auto; flex-shrink: 0; }
+.grand-opening-peek { position: fixed; z-index: 990; right: 22px; bottom: 112px; display: grid; grid-template-columns: 104px minmax(170px, 1fr); gap: 13px; width: min(390px, calc(100vw - 28px)); padding: 12px; border: 1px solid rgba(255,255,255,.7); border-radius: 18px; background: rgba(12, 31, 20, .74); color: #fffdf6; box-shadow: 0 18px 55px rgba(0,0,0,.3); backdrop-filter: blur(18px) saturate(145%); -webkit-backdrop-filter: blur(18px) saturate(145%); animation: grandOpeningIn .55s cubic-bezier(.2,.8,.2,1) both; }
 .grand-opening-peek-close, .grand-opening-dialog-close { position: absolute; z-index: 2; top: 7px; right: 7px; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid rgba(255,255,255,.45); border-radius: 50%; color: #fff; background: rgba(0,0,0,.48); cursor: pointer; }
 .grand-opening-peek-art { overflow: hidden; padding: 0; border: 1px solid rgba(232,198,106,.65); border-radius: 10px; background: transparent; cursor: zoom-in; }
 .grand-opening-peek-art img { display: block; width: 100%; height: 126px; object-fit: cover; object-position: center 26%; transition: transform .35s ease; }
@@ -36,9 +37,10 @@
 .grand-opening-dialog-copy a { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; padding: 11px 14px; border: 1px solid rgba(232,198,106,.65); border-radius: 10px; color: #fff8e6; background: rgba(232,198,106,.12); font-weight: 750; }
 .grand-opening-strip button:focus-visible, .grand-opening-peek button:focus-visible, .grand-opening-dialog button:focus-visible, .grand-opening-dialog a:focus-visible { outline: 3px solid #f3d886; outline-offset: 3px; }
 @keyframes grandOpeningIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@media (max-width: 650px) { .grand-opening-strip { justify-content: flex-start; text-align: left; font-size: 11px; } .grand-opening-strip > span:nth-child(2) { justify-content: flex-start; } .grand-opening-strip button { margin-left: auto; flex-shrink: 0; font-size: 11px; } .grand-opening-strip button { font-size: 0; gap: 0; } .grand-opening-strip button svg { width: 18px; height: 18px; } .grand-opening-peek { right: 12px; bottom: 12px; grid-template-columns: 80px minmax(0,1fr); width: min(340px,calc(100vw - 24px)); } .grand-opening-peek-art img { height: 112px; } .grand-opening-peek-copy > strong { font-size: 16px; } .grand-opening-dialog { grid-template-columns: 1fr; width: min(410px,100%); max-height: 92vh; } .grand-opening-dialog-card { height: auto; max-height: 45vh; object-fit: contain; background: #0c2417; } .grand-opening-dialog-copy { padding: 20px; } }
+@media (max-width: 650px) { .grand-opening-strip { justify-content: flex-start; text-align: left; font-size: 11px; } .grand-opening-strip > span:nth-child(2) { justify-content: flex-start; } .grand-opening-strip button { margin-left: auto; flex-shrink: 0; font-size: 11px; } .grand-opening-strip button { font-size: 0; gap: 0; } .grand-opening-strip button svg { width: 18px; height: 18px; } .grand-opening-peek { right: 12px; bottom: 108px; grid-template-columns: 80px minmax(0,1fr); width: min(340px,calc(100vw - 24px)); } .grand-opening-peek-art img { height: 112px; } .grand-opening-peek-copy > strong { font-size: 16px; } .grand-opening-dialog { grid-template-columns: 1fr; width: min(410px,100%); max-height: 92vh; } .grand-opening-dialog-card { height: auto; max-height: 45vh; object-fit: contain; background: #0c2417; } .grand-opening-dialog-copy { padding: 20px; } }
 @media (prefers-reduced-motion: reduce) { .grand-opening-peek, .grand-opening-lightbox { animation: none; } .grand-opening-peek-art img { transition: none; } }
 .community-review-card { display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,.9fr); gap: clamp(24px,5vw,64px); align-items: start; margin: 54px 0 10px; padding: clamp(24px,4vw,44px); border: 1px solid rgba(17,102,59,.15); border-radius: 22px; background: linear-gradient(125deg,#f5f0df,#fff 58%,#edf6ef); box-shadow: 0 16px 45px rgba(10,52,29,.08); }
+#share-review { scroll-margin-top: 100px; }
 .community-review-card h2 { margin: 9px 0 12px; color: #143b25; font: 700 clamp(27px,4vw,42px)/1.08 Georgia,serif; }
 .community-review-card > div > p { max-width: 520px; line-height: 1.7; color: #4e6254; }
 .community-review-form { display: grid; gap: 14px; }
@@ -50,6 +52,8 @@
 .community-review-honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 .community-review-message { margin: 0; color: #11663b; font-weight: 700; }
 .community-review-message.is-error { color: #a33127; }
+.easy-intro-switch { margin-top: 14px; padding: 0; border: 0; background: none; color: #11663b; font: inherit; font-weight: 800; cursor: pointer; }
+.easy-intro-copy { animation: grandOpeningIn .35s ease both; }
 @media (max-width: 720px) { .community-review-card { grid-template-columns: 1fr; } }
 
 body {

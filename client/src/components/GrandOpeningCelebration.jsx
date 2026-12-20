@@ -22,6 +22,15 @@ export default function GrandOpeningCelebration() {
   }, []);
 
   useEffect(() => {
+    if (!active || sessionStorage.getItem("grandOpeningPopupSeen") === "true") return undefined;
+    const timer = window.setTimeout(() => {
+      setExpanded(true);
+      sessionStorage.setItem("grandOpeningPopupSeen", "true");
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [active]);
+
+  useEffect(() => {
     if (!expanded) return undefined;
     const onKeyDown = (event) => { if (event.key === "Escape") setExpanded(false); };
     document.addEventListener("keydown", onKeyDown);

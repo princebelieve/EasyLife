@@ -20,12 +20,14 @@ const pillars = [
 ];
 
 const trainings = ["Wellness and hygiene education", "Responsible product use according to label directions", "Leadership and public speaking", "Community outreach and customer relationships"];
+const grandOpeningWeek = Date.now() >= new Date("2026-12-20T00:00:00+01:00").getTime() && Date.now() < new Date("2026-12-28T00:00:00+01:00").getTime();
 
 export default function Home() {
   const { isLoggedIn } = useAuth();
   const [products, setProducts] = useState([]);
   const [testimonials, setTestimonials] = useState([]);
   const [typedText, setTypedText] = useState("");
+  const [showBirthdayMessage, setShowBirthdayMessage] = useState(false);
   useScrollReveal();
 
   useEffect(() => {
@@ -101,8 +103,11 @@ export default function Home() {
 
         <section className="easy-intro section reveal">
           <div className="container easy-intro-grid">
-            <p className="easy-eyebrow">WELCOME TO EASYLIFE</p>
-            <div><h2>A better life starts with the right support.</h2><p>We are an independent wellness, entrepreneurship and leadership development organization. We equip people with knowledge, quality products, practical skills and a community that helps them move forward.</p><img className="easy-inline-image hover-lift" src="/image-1.png" alt="EASYLIFE wellness training session" /></div>
+            <p className="easy-eyebrow">{showBirthdayMessage ? "GRAND OPENING WEEK" : "WELCOME TO EASYLIFE"}</p>
+            <div className="easy-intro-copy" key={showBirthdayMessage ? "birthday" : "about"}>
+              {showBirthdayMessage ? <><h2>Happy Birthday, Dr. Nwaka!</h2><p>Today we celebrate your life, your vision, and the new chapter you have opened with EASYLIFE WELLNESS HUB. May God bless you with strength, joy, and many more years of meaningful impact.</p><img className="easy-inline-image hover-lift" src="/ceo.png" alt="Dr. Comfort Chinaza Nwaka, Director of EASYLIFE WELLNESS HUB" /></> : <><h2>A better life starts with the right support.</h2><p>We are an independent wellness, entrepreneurship and leadership development organization. We equip people with knowledge, quality products, practical skills and a community that helps them move forward.</p><img className="easy-inline-image hover-lift" src="/image-1.png" alt="EASYLIFE wellness training session" /></>}
+              {grandOpeningWeek && <button type="button" className="easy-text-link easy-intro-switch" aria-pressed={showBirthdayMessage} onClick={() => setShowBirthdayMessage((current) => !current)}>{showBirthdayMessage ? "About EASYLIFE" : "Read our birthday message for Dr. Nwaka"} <ArrowRight size={17} /></button>}
+            </div>
           </div>
         </section>
 
