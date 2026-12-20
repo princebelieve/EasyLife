@@ -33,6 +33,30 @@ function encodeMimeHeader(value) {
   return `=?UTF-8?B?${Buffer.from(headerValue, "utf8").toString("base64")}?=`;
 }
 
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]);
+}
+
+function encodeMimeBody(value) {
+  return Buffer.from(String(value || ""), "utf8").toString("base64").match(/.{1,76}/g)?.join("\r\n") || "";
+}
+
+function brandedEmailLayout({ title, preheader = "A message from EASYLIFE WELLNESS HUB", content, siteUrl = "https://easylifewellnesshub.com" }) {
+  const baseUrl = siteUrl.replace(/\/$/, "");
+  const logoUrl = `${baseUrl}/logo.png`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f3f0e8;color:#20372a;font-family:Arial,Helvetica,sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preheader)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f0e8"><tr><td align="center" style="padding:28px 12px"><table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background:#fffdf8;border:1px solid #e8dfc9;border-radius:16px;overflow:hidden"><tr><td style="padding:22px 28px;background:#0b321e;color:#fffdf4"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td width="56" valign="middle"><img src="${logoUrl}" width="46" height="46" alt="EASYLIFE" style="display:block;width:46px;height:46px;border-radius:50%;object-fit:cover;background:#fffdf4"></td><td valign="middle" style="padding-left:12px"><div style="font-size:17px;font-weight:bold;letter-spacing:.4px">EASYLIFE WELLNESS HUB</div><div style="padding-top:4px;font-size:12px;color:#e7cb79">WELLNESS &middot; COMMUNITY &middot; CARE</div></td></tr></table></td></tr><tr><td style="height:4px;background:#d6b34e;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="padding:30px 30px 26px"><h1 style="margin:0 0 22px;color:#0b321e;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.25">${escapeHtml(title)}</h1>${content}</td></tr><tr><td style="padding:18px 28px;background:#f8f4e9;border-top:1px solid #ece4d1;color:#647367;font-size:12px;line-height:1.6;text-align:center">EASYLIFE WELLNESS HUB<br><a href="${baseUrl}" style="color:#0b6538;text-decoration:underline">Visit easylifewellnesshub.com</a><br><span style="color:#879187">This message was sent to you by EASYLIFE WELLNESS HUB.</span></td></tr></table></td></tr></table></body></html>`;
+}
+
+function emailParagraph(text) {
+  return `<p style="margin:0 0 18px;font-size:16px;line-height:1.65;color:#34463a">${escapeHtml(text)}</p>`;
+}
+
+function emailButton(label, url) {
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0"><tr><td bgcolor="#0b6538" style="border-radius:8px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 22px;border:1px solid #0b6538;border-radius:8px;color:#ffffff;font-size:15px;font-weight:bold;text-decoration:none">${escapeHtml(label)}</a></td></tr></table>`;
+}
+
 async function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -56,10 +80,21 @@ async function sendViaGmail({ to, subject, text, html, extraHeaders = [] }) {
   messageLines.push(`To: ${to}`);
   messageLines.push(`Subject: ${encodeMimeHeader(subject)}`);
   messageLines.push("MIME-Version: 1.0");
-  messageLines.push('Content-Type: text/html; charset="UTF-8"');
+  const boundary = `easylife_${crypto.randomBytes(12).toString("hex")}`;
+  messageLines.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
   messageLines.push(...extraHeaders);
   messageLines.push("");
-  messageLines.push(html || text || "");
+  messageLines.push(`--${boundary}`);
+  messageLines.push('Content-Type: text/plain; charset="UTF-8"');
+  messageLines.push("Content-Transfer-Encoding: base64");
+  messageLines.push("");
+  messageLines.push(encodeMimeBody(text || "This message is best viewed in an HTML-capable email app."));
+  messageLines.push(`--${boundary}`);
+  messageLines.push('Content-Type: text/html; charset="UTF-8"');
+  messageLines.push("Content-Transfer-Encoding: base64");
+  messageLines.push("");
+  messageLines.push(encodeMimeBody(html || `<p>${escapeHtml(text || "")}</p>`));
+  messageLines.push(`--${boundary}--`);
 
   const raw = base64UrlEncode(messageLines.join("\r\n"));
 
@@ -86,7 +121,11 @@ async function sendResetPasswordEmail({ to, resetUrl }) {
   }
   const subject = "Password reset request";
   const text = `You requested a password reset. Use the link below:\n\n${resetUrl}`;
-  const html = `<p>You requested a password reset.</p><p><a href="${resetUrl}">${resetUrl}</a></p>`;
+  const html = brandedEmailLayout({
+    title: "Reset your password",
+    preheader: "Use the secure link to reset your EASYLIFE password.",
+    content: `${emailParagraph("You requested a password reset for your EASYLIFE account.")}${emailParagraph("This secure link can be used to choose a new password:")}${emailButton("Reset password", resetUrl)}<p style="font-size:13px;line-height:1.6;color:#647367">If you did not request this change, you can ignore this email.</p>`,
+  });
 
   try {
     await sendViaGmail({ to, subject, text, html });
@@ -106,10 +145,11 @@ async function sendPasswordResetSuccessEmail({ to }) {
 
   const subject = "Your password has been reset";
   const text = "Your EASYLIFE password was reset successfully. If you did not do this, please contact support immediately.";
-  const html = `
-    <p>Your EASYLIFE password was reset successfully.</p>
-    <p>If you did not do this, please contact support immediately.</p>
-  `;
+  const html = brandedEmailLayout({
+    title: "Password updated",
+    preheader: "Your EASYLIFE account password was changed.",
+    content: `${emailParagraph("Your EASYLIFE password was reset successfully.")}${emailParagraph("If you did not make this change, please contact EASYLIFE support immediately so we can help secure your account.")}`,
+  });
 
   try {
     await sendViaGmail({ to, subject, text, html });
@@ -129,7 +169,11 @@ async function sendEmailVerification({ to, verificationUrl }) {
   }
   const subject = "Verify your email address";
   const text = `Please verify your email:\n\n${verificationUrl}`;
-  const html = `<p>Please verify your email:</p><p><a href="${verificationUrl}">${verificationUrl}</a></p>`;
+  const html = brandedEmailLayout({
+    title: "Verify your email address",
+    preheader: "Confirm your email to finish setting up your EASYLIFE account.",
+    content: `${emailParagraph("Welcome to EASYLIFE WELLNESS HUB. Please confirm this email address to finish setting up your account.")}${emailButton("Verify email address", verificationUrl)}<p style="font-size:13px;line-height:1.6;color:#647367">If the button does not work, copy this link into your browser:<br><a href="${escapeHtml(verificationUrl)}" style="color:#0b6538;word-break:break-all">${escapeHtml(verificationUrl)}</a></p>`,
+  });
 
   console.log(`Sending verification email to ${to}`);
 
@@ -145,7 +189,12 @@ async function sendEmailVerification({ to, verificationUrl }) {
 async function sendAnnouncementEmail({ to, title, body, link }) {
   if (!process.env.GMAIL_REFRESH_TOKEN || !process.env.EMAIL_USER) return;
   const subject = title || "New EASYLIFE announcement";
-  const html = `<h2>${subject}</h2><p>${body}</p>${link ? `<p><a href="${link}">View announcement</a></p>` : ""}`;
+  const safeBody = String(body || "").split(/\n{2,}/).map((part) => emailParagraph(part.replace(/\n/g, " "))).join("");
+  const html = brandedEmailLayout({
+    title: subject,
+    preheader: String(body || "An update from EASYLIFE WELLNESS HUB").slice(0, 140),
+    content: `${safeBody}${link ? emailButton("View announcement", link) : ""}`,
+  });
   return sendViaGmail({ to, subject, text: `${body}\n\n${link || ""}`, html });
 }
 
@@ -154,16 +203,24 @@ async function sendGrandOpeningEmail({ to, name = "friend", siteUrl = "https://e
     throw new Error("Gmail delivery is not configured on the API server.");
   }
   const subject = "You're invited: EASYLIFE Grand Opening & Birthday Celebration";
-  const safeName = String(name).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
-  const cardUrl = `${siteUrl.replace(/\/$/, "")}/grand-opening-birthday-card.jpg`;
   const siteBase = siteUrl.replace(/\/$/, "");
+  const cardUrl = `${siteBase}/grand-opening-birthday-card.jpg`;
   const text = `Dear ${name},\n\nToday is a very special day for me and for EASYLIFE. First, I give thanks to God for life, guidance, strength, and the opportunity to bring this vision to life.\n\nI warmly invite you to join us for the Grand Opening of EASYLIFE WELLNESS HUB, celebrated together with my birthday, today, Sunday, December 20, at 1:00 PM at No. 97 Akpakpava Road, Benin City.\n\nTo my dedicated EASYLIFE team: thank you for your hard work, loyalty, prayers, and belief in this vision. To our customers and supporters: thank you for choosing us, encouraging us, and growing with us. This milestone belongs to all of us.\n\nI look forward to welcoming you as we begin this new chapter together.\n\nWith gratitude,\nDr. Comfort Chinaza Nwaka\nCEO, EASYLIFE WELLNESS HUB\n\nShare your EASYLIFE experience: ${siteBase}/share-review`;
-  const unsubscribeLink = unsubscribeUrl ? `<p style="text-align:center;color:#65766a;font-size:12px;line-height:1.5">If you no longer wish to receive EASYLIFE email invitations, <a href="${unsubscribeUrl}" style="color:#486b54">unsubscribe here</a>.</p>` : "";
-  const html = `<!doctype html><html><body style="margin:0;background:#f5f1e7;font-family:Arial,sans-serif;color:#173723"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f1e7;padding:28px 12px"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;overflow:hidden;border-radius:18px;background:#fffdf7;box-shadow:0 10px 34px rgba(15,40,24,.14)"><tr><td style="padding:24px 26px 18px;text-align:center;background:#0b321e;color:#fff8e6"><div style="font-size:12px;letter-spacing:3px;color:#e8c66a;font-weight:bold">A MESSAGE FROM OUR CEO</div><h1 style="font-family:Georgia,serif;font-size:30px;line-height:1.15;margin:14px 0 8px">A new chapter begins</h1><p style="margin:0;color:#e8eddf">Grand Opening &amp; Birthday Celebration</p></td></tr><tr><td style="padding:20px 22px 0"><img src="${cardUrl}" width="556" alt="EASYLIFE Grand Opening and Birthday Celebration invitation" style="display:block;width:100%;height:auto;border-radius:12px;border:1px solid #e8c66a"></td></tr><tr><td style="padding:22px 28px 28px"><p style="font-size:16px;line-height:1.6">Dear ${safeName},</p><p style="font-size:16px;line-height:1.65">Today is a very special day for me and for EASYLIFE. First, I give thanks to God for life, guidance, strength, and the opportunity to bring this vision to life.</p><p style="font-size:16px;line-height:1.65">I warmly invite you to join us for the Grand Opening of EASYLIFE WELLNESS HUB, celebrated together with my birthday, today, Sunday, December 20, at 1:00 PM at No. 97 Akpakpava Road, Benin City.</p><p style="font-size:15px;line-height:1.65"><strong>To my dedicated EASYLIFE team:</strong> thank you for your hard work, loyalty, prayers, and belief in this vision. <strong>To our customers and supporters:</strong> thank you for choosing us, encouraging us, and growing with us. This milestone belongs to all of us.</p><p style="font-size:16px;line-height:1.65">I look forward to welcoming you as we begin this new chapter together.</p><p style="font-size:15px;line-height:1.6">With gratitude,<br><strong>Dr. Comfort Chinaza Nwaka</strong><br>CEO, EASYLIFE WELLNESS HUB</p><p style="text-align:center;margin:26px 0 8px"><a href="${siteBase}/share-review" style="display:inline-block;padding:13px 20px;border-radius:9px;background:#11663b;color:#fff;text-decoration:none;font-weight:bold">Share your EASYLIFE experience</a></p><p style="text-align:center;color:#65766a;font-size:12px;line-height:1.5">EASYLIFE WELLNESS HUB · No. 97 Akpakpava Road, Benin City</p>${unsubscribeLink}</td></tr></table></td></tr></table></body></html>`;
-  const extraHeaders = unsubscribeUrl ? [`List-Unsubscribe: <${unsubscribeUrl}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"] : [];
+  const unsubscribeLink = unsubscribeUrl
+    ? `<p style="margin-top:24px;font-size:12px;line-height:1.5;color:#647367">If you no longer wish to receive EASYLIFE email invitations, <a href="${escapeHtml(unsubscribeUrl)}" style="color:#0b6538">unsubscribe here</a>.</p>`
+    : "";
+  const content = `<p style="margin:0 0 20px"><img src="${cardUrl}" width="536" alt="EASYLIFE Grand Opening and Birthday Celebration invitation" style="display:block;width:100%;max-width:536px;height:auto;border:1px solid #e8dfc9;border-radius:12px"></p>${emailParagraph(`Dear ${name},`)}${emailParagraph("Today is a very special day for me and for EASYLIFE. First, I give thanks to God for life, guidance, strength, and the opportunity to bring this vision to life.")}${emailParagraph("I warmly invite you to join us for the Grand Opening of EASYLIFE WELLNESS HUB, celebrated together with my birthday, today, Sunday, December 20, at 1:00 PM at No. 97 Akpakpava Road, Benin City.")}${emailParagraph("To my dedicated EASYLIFE team: thank you for your hard work, loyalty, prayers, and belief in this vision. To our customers and supporters: thank you for choosing us, encouraging us, and growing with us. This milestone belongs to all of us.")}${emailParagraph("I look forward to welcoming you as we begin this new chapter together.")}<p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#34463a">With gratitude,<br><strong>Dr. Comfort Chinaza Nwaka</strong><br>CEO, EASYLIFE WELLNESS HUB</p>${emailButton("Share your EASYLIFE experience", `${siteBase}/share-review`)}${unsubscribeLink}`;
+  const html = brandedEmailLayout({
+    title: "Grand Opening & Birthday Celebration",
+    preheader: "A personal invitation from Dr. Comfort Chinaza Nwaka.",
+    content,
+    siteUrl: siteBase,
+  });
+  const extraHeaders = unsubscribeUrl
+    ? [`List-Unsubscribe: <${unsubscribeUrl}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"]
+    : [];
   return sendViaGmail({ to, subject, html, text, extraHeaders });
 }
-
 function createEmailUnsubscribeToken(email) {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const payload = Buffer.from(normalizedEmail).toString("base64url");
